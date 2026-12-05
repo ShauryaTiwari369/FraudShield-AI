@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Model Performance{% endblock %}
+
+{% block content %}
+<section class="kpi-grid">
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Accuracy</span>
+            <div class="kpi-icon blue"><i data-lucide="target"></i></div>
+        </div>
+        <div class="kpi-value">{{ metrics.accuracy }}%</div>
+        <div class="kpi-foot"><span>Overall correct predictions</span></div>
+    </div>
+
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Precision</span>
+            <div class="kpi-icon indigo"><i data-lucide="crosshair"></i></div>
+        </div>
+        <div class="kpi-value">{{ metrics.precision }}%</div>
+        <div class="kpi-foot"><span>Accuracy of fraud flags</span></div>
+    </div>
+
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Recall</span>
+            <div class="kpi-icon green"><i data-lucide="radar"></i></div>
+        </div>
+        <div class="kpi-value">{{ metrics.recall }}%</div>
+        <div class="kpi-foot"><span>Actual fraud caught</span></div>
+    </div>
+
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">F1 Score</span>
+            <div class="kpi-icon orange"><i data-lucide="activity"></i></div>
+        </div>
+        <div class="kpi-value">{{ metrics.f1 }}%</div>
+        <div class="kpi-foot"><span>Precision &amp; recall balance</span></div>
+    </div>
+
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">ROC-AUC</span>
+            <div class="kpi-icon blue"><i data-lucide="trending-up"></i></div>
+        </div>
+        <div class="kpi-value">{{ metrics.roc_auc }}%</div>
+        <div class="kpi-foot"><span>Class separation score</span></div>
+    </div>
+</section>
+
+<section class="grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Confusion Matrix</h3>
+                <p class="card-subtitle">Evaluated on {{ metrics.test_samples }} stratified test samples (20% split)</p>
+            </div>
+        </div>
+        <div class="cm-grid">
+            <div class="cm-cell good">
+                <div class="cm-num">{{ metrics.cm.tn }}</div>
+                <div class="cm-cap">True Negative (Legitimate)</div>
+            </div>
+            <div class="cm-cell bad">
+                <div class="cm-num">{{ metrics.cm.fp }}</div>
+                <div class="cm-cap">False Positive (False Alarm)</div>
+            </div>
+            <div class="cm-cell bad">
+                <div class="cm-num">{{ metrics.cm.fn }}</div>
+                <div class="cm-cap">False Negative (Missed Fraud)</div>
+            </div>
+            <div class="cm-cell good">
+                <div class="cm-num">{{ metrics.cm.tp }}</div>
+                <div class="cm-cap">True Positive (Fraud Caught)</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Model Architecture &amp; Feature Importance</h3>
+                <p class="card-subtitle">{{ metrics.model_type }}{% if metrics.n_estimators %} ({{ metrics.n_estimators }} trees){% endif %}</p>
+            </div>
+        </div>
+        {% for feat in metrics.feature_importances %}
+        <div class="bar-row">
+            <div class="bar-label-row">
+                <span>{{ feat.label }}</span>
+                <span>{{ feat.importance }}%</span>
+            </div>
+            <div class="bar-track">
+                <div class="bar-fill" style="width:{{ feat.importance }}%;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title">Metric Definitions</h3>
+            <p class="card-subtitle">How to interpret these evaluation numbers</p>
+        </div>
+    </div>
+    <div class="grid-3" style="margin-bottom:0;">
+        <div><strong>Accuracy:</strong> Percentage of all test transactions classified correctly.</div>
+        <div><strong>Precision:</strong> When the model flags fraud, how often it is actually fraud.</div>
+        <div><strong>Recall:</strong> Out of all actual fraud cases, how many the model successfully catches.</div>
+        <div><strong>F1 Score:</strong> Harmonic mean of precision and recall, useful for imbalanced fraud data.</div>
+        <div><strong>ROC-AUC:</strong> Measures how well the model ranks fraudulent transactions above legitimate ones.</div>
+        <div><strong>Confusion Matrix:</strong> Exact breakdown of true/false positives and negatives on the test set.</div>
+    </div>
+</section>
+{% endblock %}

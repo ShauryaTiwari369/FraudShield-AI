@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}Transaction History{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Analyzed Transaction History</h2>
+            <p class="card-subtitle">Real transactions evaluated through FraudShield AI</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="/detect" class="btn btn-primary btn-sm">
+                <i data-lucide="plus"></i> New Analysis
+            </a>
+            <button type="button" class="btn btn-secondary btn-sm" id="clearHistoryBtn">
+                <i data-lucide="trash-2"></i> Clear History
+            </button>
+        </div>
+    </div>
+
+    <div class="table-toolbar">
+        <div class="filter-group">
+            <input type="text" class="form-control" id="historySearch" placeholder="Search ID, amount, or risk..." style="width:220px;">
+            <select class="form-control" id="filterPrediction" style="width:160px;">
+                <option value="all">All Predictions</option>
+                <option value="1">Fraudulent</option>
+                <option value="0">Legitimate</option>
+            </select>
+            <select class="form-control" id="filterRisk" style="width:150px;">
+                <option value="all">All Risk Levels</option>
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Critical</option>
+            </select>
+            <input type="date" class="form-control" id="filterDate" style="width:160px;" title="Filter by date">
+        </div>
+        <div style="font-size:13px; color:var(--text-muted);" id="historyCountLabel"></div>
+    </div>
+
+    <div class="table-wrap" id="historyTableWrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th data-sort="id">ID ↕</th>
+                    <th data-sort="amount">Amount ↕</th>
+                    <th data-sort="normal_amount">Normal Amount ↕</th>
+                    <th data-sort="hour">Time ↕</th>
+                    <th data-sort="new_device">Device ↕</th>
+                    <th data-sort="prediction">Prediction ↕</th>
+                    <th data-sort="risk_level">Risk Level ↕</th>
+                    <th data-sort="created_at">Date ↕</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+        </table>
+    </div>
+
+    <div id="historyEmpty" class="empty-state" style="display:none;">
+        <i data-lucide="inbox"></i>
+        <h3>No matching transactions found</h3>
+        <p>Analyze a transaction or adjust your filters to view records here.</p>
+        <a href="/detect" class="btn btn-primary" style="margin-top:8px;">
+            <i data-lucide="scan-search"></i> Analyze Transaction
+        </a>
+    </div>
+
+    <div class="pagination" id="historyPagination">
+        <span id="pageInfo"></span>
+        <div style="display:flex; gap:8px;">
+            <button class="btn btn-secondary btn-sm" id="prevPage">Previous</button>
+            <button class="btn btn-secondary btn-sm" id="nextPage">Next</button>
+        </div>
+    </div>
+</div>
+
+<!-- Details Modal -->
+<div class="modal-backdrop" id="detailsModal">
+    <div class="modal-card" style="max-width:520px;">
+        <div class="modal-header">
+            <h3 id="detailsTitle">Transaction Details</h3>
+            <button class="icon-btn" id="detailsClose"><i data-lucide="x"></i></button>
+        </div>
+        <div id="detailsBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    let allTx = {{ transactions | tojson }};
+    let sortKey = "id";
+    let sortAsc = false;
+    let currentPage = 1;
+    const pageSize = 10;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialQ = urlParams.get("q") || "";
+    const searchEl = document.getElementById("historySearch");
+    searchEl.value = initialQ;
+
+    const predEl = document.getElementById("filterPrediction");
+    const riskEl = document.getElementById("filterRisk");
+    const dateEl = document.getElementById("filterDate");
+    const tbody = document.getElementById("historyBody");
+    const emptyEl = document.getElementById("historyEmpty");
+    const tableWrap = document.getElementById("historyTableWrap");
+    const paginationEl = document.getElementById("historyPagination");
+
+    const getFiltered = () => {
+        const q = searchEl.value.trim().toLowerCase();
+        const p = predEl.value;
+        const r = riskEl.value;
+        const d = dateEl.value;
+
+        return allTx
+            .filter((tx) => {
+                if (p !== "all" && String(tx.prediction) !== p) return false;
+                if (r !== "all" && tx.risk_level !== r) return false;
+                if (d && !tx.created_at.startsWith(d)) return false;
+                if (q) {
+                    const hay = `${tx.id} ${tx.amount} ${tx.normal_amount} ${tx.risk_level} ${tx.status_label}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            })
+            .sort((a, b) => {
+                const va = a[sortKey];
+                const vb = b[sortKey];
+                if (va < vb) return sortAsc ? -1 : 1;
+                if (va > vb) return sortAsc ? 1 : -1;
+                return 0;
+            });
+    };
+
+    const render = () => {
+        const filtered = getFiltered();
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        document.getElementById("historyCountLabel").textContent = `${filtered.length} record(s)`;
+
+        if (filtered.length === 0) {
+            tableWrap.style.display = "none";
+            paginationEl.style.display = "none";
+            emptyEl.style.display = "block";
+            return;
+        }
+
+        tableWrap.style.display = "block";
+        paginationEl.style.display = "flex";
+        emptyEl.style.display = "none";
+
+        const start = (currentPage - 1) * pageSize;
+        const pageRows = filtered.slice(start, start + pageSize);
+
+        tbody.innerHTML = pageRows.map((tx) => `
+            <tr>
+                <td>#${tx.id}</td>
+                <td><strong>₹${Number(tx.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+                <td>₹${Number(tx.normal_amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td>${String(tx.hour).padStart(2, "0")}:00</td>
+                <td>${tx.new_device === 1 ? "New Device" : "Known Device"}</td>
+                <td><span class="badge badge-${tx.status_tone}">${tx.prediction === 1 ? "Fraudulent" : "Legitimate"}</span></td>
+                <td><span class="badge badge-${tx.risk_level.toLowerCase()}">${tx.risk_level} (${tx.fraud_probability}%)</span></td>
+                <td>${tx.created_at}</td>
+                <td><button class="btn btn-secondary btn-sm view-btn" data-id="${tx.id}">View Details</button></td>
+            </tr>
+        `).join("");
+
+        document.getElementById("pageInfo").textContent = `Page ${currentPage} of ${totalPages}`;
+        document.getElementById("prevPage").disabled = currentPage <= 1;
+        document.getElementById("nextPage").disabled = currentPage >= totalPages;
+
+        tbody.querySelectorAll(".view-btn").forEach((btn) => {
+            btn.addEventListener("click", () => openDetails(Number(btn.dataset.id)));
+        });
+    };
+
+    const openDetails = (id) => {
+        const tx = allTx.find((t) => t.id === id);
+        if (!tx) return;
+        document.getElementById("detailsTitle").textContent = `Transaction #${tx.id}`;
+        document.getElementById("detailsBody").innerHTML = `
+            <div class="result-status ${tx.status_tone}" style="margin-bottom:14px;">
+                <div>
+                    <div class="result-status-title" style="font-size:16px;">${tx.status_label}</div>
+                    <div style="font-size:12px;">${tx.created_at}</div>
+                </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px; margin-bottom:14px;">
+                <div><strong>Amount:</strong> ₹${Number(tx.amount).toLocaleString("en-IN")}</div>
+                <div><strong>Normal Amount:</strong> ₹${Number(tx.normal_amount).toLocaleString("en-IN")}</div>
+                <div><strong>Hour:</strong> ${String(tx.hour).padStart(2, "0")}:00</div>
+                <div><strong>Device:</strong> ${tx.new_device === 1 ? "New Device" : "Known Device"}</div>
+                <div><strong>Velocity:</strong> ${tx.velocity}</div>
+                <div><strong>Probability:</strong> ${tx.fraud_probability}% (${tx.risk_level})</div>
+            </div>
+            <div class="reason-list">
+                ${tx.reasons.map((r) => `<div class="reason-item">${r}</div>`).join("")}
+            </div>
+        `;
+        document.getElementById("detailsModal").classList.add("open");
+    };
+
+    document.getElementById("detailsClose").addEventListener("click", () => {
+        document.getElementById("detailsModal").classList.remove("open");
+    });
+
+    [searchEl, predEl, riskEl, dateEl].forEach((el) => {
+        el.addEventListener("input", () => { currentPage = 1; render(); });
+        el.addEventListener("change", () => { currentPage = 1; render(); });
+    });
+
+    document.querySelectorAll(".data-table th[data-sort]").forEach((th) => {
+        th.addEventListener("click", () => {
+            const key = th.dataset.sort;
+            if (sortKey === key) sortAsc = !sortAsc;
+            else { sortKey = key; sortAsc = true; }
+            render();
+        });
+    });
+
+    document.getElementById("prevPage").addEventListener("click", () => { currentPage--; render(); });
+    document.getElementById("nextPage").addEventListener("click", () => { currentPage++; render(); });
+
+    document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+        window.showConfirmModal(
+            "Clear Transaction History",
+            "This will permanently delete all live analyzed transactions from the local database. Continue?",
+            async () => {
+                const res = await fetch("/api/history/clear", { method: "POST" });
+                if (res.ok) {
+                    allTx = [];
+                    render();
+                    window.showToast("Transaction history cleared.", "success");
+                }
+            }
+        );
+    });
+
+    render();
+});
+</script>
+{% endblock %}

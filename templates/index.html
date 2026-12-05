@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+<div class="page-toolbar">
+    <div>
+        <h2>Fraud Monitoring Overview</h2>
+        <p id="overviewScopeNote">
+            {% if stats.include_dataset %}Showing reference dataset + {{ stats.live_count }} live analyzed transaction(s){% else %}Showing {{ stats.live_count }} live analyzed transaction(s) in selected period{% endif %}
+        </p>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <div class="pill-tabs" id="overviewRangeTabs">
+            <button class="pill-tab {% if date_range == '7d' %}active{% endif %}" data-range="7d">Last 7 days</button>
+            <button class="pill-tab {% if date_range == '30d' %}active{% endif %}" data-range="30d">Last 30 days</button>
+            <button class="pill-tab {% if date_range == '90d' %}active{% endif %}" data-range="90d">Last 90 days</button>
+            <button class="pill-tab {% if date_range == 'all' %}active{% endif %}" data-range="all">All time</button>
+        </div>
+        <a href="/detect" class="btn btn-primary btn-sm">
+            <i data-lucide="scan-search"></i> Analyze Transaction
+        </a>
+    </div>
+</div>
+
+<!-- 4 KPI Cards -->
+<section class="kpi-grid">
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Total Transactions</span>
+            <div class="kpi-icon blue"><i data-lucide="layers"></i></div>
+        </div>
+        <div class="kpi-value" id="kpiTotal">{{ "{:,}".format(stats.total_cases) }}</div>
+        <div class="kpi-foot">
+            <span>Total transactions analyzed</span>
+            <span class="trend-pill neutral" id="kpiLiveBadge">{{ stats.live_count }} live</span>
+        </div>
+    </div>
+
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Fraudulent Transactions</span>
+            <div class="kpi-icon red"><i data-lucide="shield-alert"></i></div>
+        </div>
+        <div class="kpi-value" id="kpiFraud">{{ "{:,}".format(stats.fraud_cases) }}</div>
+        <div class="kpi-foot">
+            <span>Potentially fraudulent</span>
+            <span class="trend-pill warn" id="kpiFraudRate">{{ stats.fraud_rate }}% rate</span>
+        </div>
+    </div>
+
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">Legitimate Transactions</span>
+            <div class="kpi-icon green"><i data-lucide="shield-check"></i></div>
+        </div>
+        <div class="kpi-value" id="kpiLegit">{{ "{:,}".format(stats.normal_cases) }}</div>
+        <div class="kpi-foot">
+            <span>Classified as legitimate</span>
+            <span class="trend-pill up">Verified</span>
+        </div>
+    </div>
+
+    <div class="card card-hover kpi-card">
+        <div class="kpi-top">
+            <span class="kpi-label">High-Risk Transactions</span>
+            <div class="kpi-icon orange"><i data-lucide="alert-triangle"></i></div>
+        </div>
+        <div class="kpi-value" id="kpiHighRisk">{{ "{:,}".format(stats.high_total) }}</div>
+        <div class="kpi-foot">
+            <span>Requiring additional review</span>
+            <span class="trend-pill warn">&gt;60% risk</span>
+        </div>
+    </div>
+</section>
+
+<!-- 2/3 Trend Chart + 1/3 Horizontal Bar Chart -->
+<section class="grid-2-1">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Transaction Trend</h3>
+                <p class="card-subtitle">Total, fraudulent, and legitimate activity by hour</p>
+            </div>
+        </div>
+        <div class="chart-box">
+            <canvas id="trendChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Fraud Category Comparison</h3>
+                <p class="card-subtitle">Classification &amp; risk tier counts</p>
+            </div>
+        </div>
+        <div class="chart-box">
+            <canvas id="categoryBarChart"></canvas>
+        </div>
+    </div>
+</section>
+
+<!-- Transaction Monitoring Table -->
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title">Transaction Monitoring</h3>
+            <p class="card-subtitle">Live transactions evaluated through FraudShield AI</p>
+        </div>
+        <a href="/history" class="btn btn-secondary btn-sm">Full History</a>
+    </div>
+
+    <div class="table-toolbar">
+        <div class="pill-tabs" id="quickFilterTabs">
+            <button class="pill-tab active" data-qf="all">All Transactions</button>
+            <button class="pill-tab" data-qf="fraud">Fraudulent</button>
+            <button class="pill-tab" data-qf="legit">Legitimate</button>
+            <button class="pill-tab" data-qf="high">High Risk</button>
+            <button class="pill-tab" data-qf="medium">Medium Risk</button>
+            <button class="pill-tab" data-qf="low">Low Risk</button>
+        </div>
+        <div class="filter-group">
+            <input type="text" class="form-control" id="monSearch" placeholder="Search ID or amount..." style="width:190px;">
+            <input type="date" class="form-control" id="monDate" style="width:150px;" title="Filter by date">
+        </div>
+    </div>
+
+    <div class="table-wrap" id="monTableWrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th data-sort="id">Transaction ID ↕</th>
+                    <th data-sort="amount">Amount ↕</th>
+                    <th data-sort="normal_amount">Normal Amount ↕</th>
+                    <th data-sort="hour">Hour ↕</th>
+                    <th data-sort="new_device">New Device ↕</th>
+                    <th data-sort="prediction">Prediction ↕</th>
+                    <th data-sort="risk_level">Risk Level ↕</th>
+                    <th data-sort="created_at">Transaction Date ↕</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="monBody"></tbody>
+        </table>
+    </div>
+
+    <div id="monEmpty" class="empty-state" style="display:none;">
+        <i data-lucide="inbox"></i>
+        <h3>No transactions to monitor</h3>
+        <p>Analyze a transaction to populate the live monitoring table.</p>
+        <a href="/detect" class="btn btn-primary btn-sm" style="margin-top:8px;">Analyze Transaction</a>
+    </div>
+
+    <div class="pagination" id="monPagination">
+        <span id="monPageInfo"></span>
+        <div style="display:flex; gap:8px;">
+            <button class="btn btn-secondary btn-sm" id="monPrev">Previous</button>
+            <button class="btn btn-secondary btn-sm" id="monNext">Next</button>
+        </div>
+    </div>
+</section>
+
+<!-- Details Modal -->
+<div class="modal-backdrop" id="monDetailsModal">
+    <div class="modal-card" style="max-width:500px;">
+        <div class="modal-header">
+            <h3 id="monDetailsTitle">Transaction Details</h3>
+            <button class="icon-btn" id="monDetailsClose"><i data-lucide="x"></i></button>
+        </div>
+        <div id="monDetailsBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const initialStats = {{ stats | tojson }};
+    const allTx = {{ monitoring_tx | tojson }};
+
+    const trendChart = new Chart(document.getElementById("trendChart"), {
+        type: "line",
+        data: {
+            labels: initialStats.hourly_labels,
+            datasets: [
+                { label: "Total Activity", data: initialStats.hourly_total, borderColor: "#2563eb", backgroundColor: "rgba(37,99,235,0.08)", fill: true, tension: 0.35, pointRadius: 2 },
+                { label: "Legitimate", data: initialStats.hourly_legit, borderColor: "#16a34a", backgroundColor: "transparent", tension: 0.35, pointRadius: 2 },
+                { label: "Fraudulent", data: initialStats.hourly_fraud, borderColor: "#dc2626", backgroundColor: "rgba(220,38,38,0.12)", fill: true, tension: 0.35, pointRadius: 2 }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: "bottom" } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    const categoryBarChart = new Chart(document.getElementById("categoryBarChart"), {
+        type: "bar",
+        data: {
+            labels: ["Fraudulent", "Legitimate", "High Risk", "Medium Risk", "Low Risk"],
+            datasets: [{
+                label: "Transactions",
+                data: [initialStats.fraud_cases, initialStats.normal_cases, initialStats.high_total, initialStats.medium_risk, initialStats.low_risk],
+                backgroundColor: ["#dc2626", "#16a34a", "#ea580c", "#d97706", "#2563eb"],
+                borderRadius: 6
+            }]
+        },
+        options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true } }
+        }
+    });
+
+    const applyRange = async (range) => {
+        document.querySelectorAll("#overviewRangeTabs .pill-tab").forEach((b) => {
+            b.classList.toggle("active", b.dataset.range === range);
+        });
+        const topbarRange = document.getElementById("topbarDateRange");
+        if (topbarRange) topbarRange.value = range;
+
+        const res = await fetch(`/api/analytics?range=${range}`);
+        if (!res.ok) return;
+        const d = await res.json();
+
+        document.getElementById("kpiTotal").textContent = d.total_cases.toLocaleString();
+        document.getElementById("kpiFraud").textContent = d.fraud_cases.toLocaleString();
+        document.getElementById("kpiLegit").textContent = d.normal_cases.toLocaleString();
+        document.getElementById("kpiHighRisk").textContent = d.high_total.toLocaleString();
+        document.getElementById("kpiLiveBadge").textContent = `${d.live_count} live`;
+        document.getElementById("kpiFraudRate").textContent = `${d.fraud_rate}% rate`;
+        document.getElementById("overviewScopeNote").textContent = d.include_dataset
+            ? `Showing reference dataset + ${d.live_count} live analyzed transaction(s)`
+            : `Showing ${d.live_count} live analyzed transaction(s) in selected period`;
+
+        trendChart.data.datasets[0].data = d.hourly_total;
+        trendChart.data.datasets[1].data = d.hourly_legit;
+        trendChart.data.datasets[2].data = d.hourly_fraud;
+        trendChart.update();
+
+        categoryBarChart.data.datasets[0].data = [d.fraud_cases, d.normal_cases, d.high_total, d.medium_risk, d.low_risk];
+        categoryBarChart.update();
+    };
+
+    document.querySelectorAll("#overviewRangeTabs .pill-tab").forEach((btn) => {
+        btn.addEventListener("click", () => applyRange(btn.dataset.range));
+    });
+
+    window.addEventListener("fs:range-changed", (e) => {
+        e.preventDefault();
+        applyRange(e.detail);
+    });
+
+    // Monitoring table
+    let qf = "all";
+    let sortKey = "id";
+    let sortAsc = false;
+    let page = 1;
+    const pageSize = 8;
+
+    const searchEl = document.getElementById("monSearch");
+    const dateEl = document.getElementById("monDate");
+
+    const renderTable = () => {
+        const q = searchEl.value.trim().toLowerCase();
+        const d = dateEl.value;
+        const filtered = allTx.filter((tx) => {
+            if (qf === "fraud" && tx.prediction !== 1) return false;
+            if (qf === "legit" && tx.prediction !== 0) return false;
+            if (qf === "high" && !["HIGH", "CRITICAL"].includes(tx.risk_level)) return false;
+            if (qf === "medium" && tx.risk_level !== "MEDIUM") return false;
+            if (qf === "low" && tx.risk_level !== "LOW") return false;
+            if (d && !tx.created_at.startsWith(d)) return false;
+            if (q && !`${tx.id} ${tx.amount} ${tx.risk_level} ${tx.status_label}`.toLowerCase().includes(q)) return false;
+            return true;
+        }).sort((a, b) => (a[sortKey] < b[sortKey] ? (sortAsc ? -1 : 1) : a[sortKey] > b[sortKey] ? (sortAsc ? 1 : -1) : 0));
+
+        const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+        if (page > totalPages) page = totalPages;
+
+        const wrap = document.getElementById("monTableWrap");
+        const pag = document.getElementById("monPagination");
+        const empty = document.getElementById("monEmpty");
+
+        if (filtered.length === 0) {
+            wrap.style.display = "none";
+            pag.style.display = "none";
+            empty.style.display = "block";
+            return;
+        }
+        wrap.style.display = "block";
+        pag.style.display = "flex";
+        empty.style.display = "none";
+
+        const rows = filtered.slice((page - 1) * pageSize, page * pageSize);
+        document.getElementById("monBody").innerHTML = rows.map((tx) => `
+            <tr>
+                <td>#${tx.id}</td>
+                <td><strong>₹${Number(tx.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+                <td>₹${Number(tx.normal_amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                <td>${String(tx.hour).padStart(2, "0")}:00</td>
+                <td>${tx.new_device === 1 ? "Yes" : "No"}</td>
+                <td><span class="badge badge-${tx.status_tone}">${tx.prediction === 1 ? "Fraudulent" : (tx.status_tone === "suspicious" ? "Suspicious" : "Legitimate")}</span></td>
+                <td><span class="badge badge-${tx.risk_level.toLowerCase()}">${tx.risk_level} (${tx.fraud_probability}%)</span></td>
+                <td>${tx.created_at}</td>
+                <td><button class="btn btn-secondary btn-sm mon-view" data-id="${tx.id}">View Details</button></td>
+            </tr>
+        `).join("");
+
+        document.getElementById("monPageInfo").textContent = `Page ${page} of ${totalPages} (${filtered.length} records)`;
+        document.getElementById("monPrev").disabled = page <= 1;
+        document.getElementById("monNext").disabled = page >= totalPages;
+
+        document.querySelectorAll(".mon-view").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const tx = allTx.find((t) => t.id === Number(btn.dataset.id));
+                if (!tx) return;
+                document.getElementById("monDetailsTitle").textContent = `Transaction #${tx.id}`;
+                document.getElementById("monDetailsBody").innerHTML = `
+                    <div class="result-status ${tx.status_tone}" style="margin-bottom:14px;">
+                        <div>
+                            <div class="result-status-title" style="font-size:16px;">${tx.status_label}</div>
+                            <div style="font-size:12px;">${tx.created_at}</div>
+                        </div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px; margin-bottom:14px;">
+                        <div><strong>Amount:</strong> ₹${Number(tx.amount).toLocaleString("en-IN")}</div>
+                        <div><strong>Normal Amount:</strong> ₹${Number(tx.normal_amount).toLocaleString("en-IN")}</div>
+                        <div><strong>Hour:</strong> ${String(tx.hour).padStart(2, "0")}:00</div>
+                        <div><strong>New Device:</strong> ${tx.new_device === 1 ? "Yes" : "No"}</div>
+                        <div><strong>Velocity:</strong> ${tx.velocity}</div>
+                        <div><strong>Probability:</strong> ${tx.fraud_probability}% (${tx.risk_level})</div>
+                    </div>
+                    <div class="reason-list">${tx.reasons.map((r) => `<div class="reason-item">${r}</div>`).join("")}</div>
+                `;
+                document.getElementById("monDetailsModal").classList.add("open");
+            });
+        });
+    };
+
+    document.getElementById("monDetailsClose").addEventListener("click", () => {
+        document.getElementById("monDetailsModal").classList.remove("open");
+    });
+
+    document.querySelectorAll("#quickFilterTabs .pill-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            document.querySelectorAll("#quickFilterTabs .pill-tab").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            qf = btn.dataset.qf;
+            page = 1;
+            renderTable();
+        });
+    });
+
+    [searchEl, dateEl].forEach((el) => el.addEventListener("input", () => { page = 1; renderTable(); }));
+    document.querySelectorAll("#monTableWrap th[data-sort]").forEach((th) => {
+        th.addEventListener("click", () => {
+            const k = th.dataset.sort;
+            if (sortKey === k) sortAsc = !sortAsc;
+            else { sortKey = k; sortAsc = true; }
+            renderTable();
+        });
+    });
+    document.getElementById("monPrev").addEventListener("click", () => { page--; renderTable(); });
+    document.getElementById("monNext").addEventListener("click", () => { page++; renderTable(); });
+
+    renderTable();
+});
+</script>
+{% endblock %}

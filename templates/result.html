@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Detection Result{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:760px; margin:0 auto;">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">ML Fraud Detection Result</h2>
+            <p class="card-subtitle">Transaction #{{ id }} · Analyzed at {{ created_at }}</p>
+        </div>
+        <span class="badge badge-{{ risk_level|lower }}">{{ risk_level }} RISK</span>
+    </div>
+
+    <div class="result-status {{ status_tone }}">
+        {% if status_tone == 'fraud' %}
+        <i data-lucide="shield-alert" style="width:28px;height:28px;"></i>
+        {% elif status_tone == 'suspicious' %}
+        <i data-lucide="alert-triangle" style="width:28px;height:28px;"></i>
+        {% else %}
+        <i data-lucide="shield-check" style="width:28px;height:28px;"></i>
+        {% endif %}
+        <div>
+            <div class="result-status-title">{{ status_label }}</div>
+            <div style="font-size:13px;opacity:0.85;">Model Prediction: {{ "Fraudulent (1)" if prediction == 1 else "Legitimate (0)" }}</div>
+        </div>
+    </div>
+
+    <div class="result-metrics">
+        <div class="metric-tile">
+            <div class="metric-tile-label">Risk Level</div>
+            <div class="metric-tile-val"><span class="badge badge-{{ risk_level|lower }}">{{ risk_level }}</span></div>
+        </div>
+        <div class="metric-tile">
+            <div class="metric-tile-label">Fraud Probability</div>
+            <div class="metric-tile-val">{{ fraud_probability }}%</div>
+        </div>
+        <div class="metric-tile">
+            <div class="metric-tile-label">Transaction Amount</div>
+            <div class="metric-tile-val">₹{{ "{:,.2f}".format(amount) }}</div>
+        </div>
+    </div>
+
+    <div style="margin-bottom:18px; font-size:13px; color:var(--text-muted);">
+        Normal Amount: <strong>₹{{ "{:,.2f}".format(normal_amount) }}</strong> ·
+        Hour: <strong>{{ "%02d:00"|format(hour) }}</strong> ·
+        Device: <strong>{{ "New Device" if new_device == 1 else "Known Device" }}</strong> ·
+        Recent Transactions: <strong>{{ velocity }}</strong>
+    </div>
+
+    <h3 style="margin:0 0 10px; font-size:15px;">Transaction Risk Indicators</h3>
+    <div class="reason-list">
+        {% for reason in reasons %}
+        <div class="reason-item">
+            <i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i>
+            <span>{{ reason }}</span>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div style="display:flex; gap:12px; margin-top:24px; flex-wrap:wrap;">
+        <a href="/detect" class="btn btn-primary">
+            <i data-lucide="refresh-cw"></i> Analyze Another Transaction
+        </a>
+        <a href="/history" class="btn btn-secondary">
+            <i data-lucide="history"></i> View Transaction History
+        </a>
+    </div>
+</div>
+{% endblock %}

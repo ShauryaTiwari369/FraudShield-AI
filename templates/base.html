@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}FraudShield AI{% endblock %} – FraudShield AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script>
+        (function () {
+            const savedTheme = localStorage.getItem("fs_theme") || "light";
+            document.documentElement.setAttribute("data-theme", savedTheme);
+        })();
+    </script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+    <div class="app-shell" id="appShell">
+        <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+        <!-- Left Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <a href="/" class="brand">
+                    <div class="brand-icon">
+                        <i data-lucide="shield-check"></i>
+                    </div>
+                    <div class="brand-text">
+                        <span class="brand-name">FraudShield AI</span>
+                        <span class="brand-tag">Fintech Security</span>
+                    </div>
+                </a>
+                <button class="icon-btn sidebar-close-mobile" id="sidebarCloseMobile" aria-label="Close sidebar">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav" aria-label="Main Navigation">
+                <div class="nav-group-label">Core</div>
+                <a href="/" class="nav-item {% if active_page == 'overview' %}active{% endif %}">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Overview</span>
+                </a>
+                <a href="/detect" class="nav-item {% if active_page == 'detect' %}active{% endif %}">
+                    <i data-lucide="scan-search"></i>
+                    <span>Transaction Detection</span>
+                </a>
+                <a href="/history" class="nav-item {% if active_page == 'history' %}active{% endif %}">
+                    <i data-lucide="history"></i>
+                    <span>Transaction History</span>
+                </a>
+
+                <div class="nav-group-label">Intelligence</div>
+                <a href="/analytics" class="nav-item {% if active_page == 'analytics' %}active{% endif %}">
+                    <i data-lucide="bar-chart-3"></i>
+                    <span>Fraud Analytics</span>
+                </a>
+                <a href="/risk-analysis" class="nav-item {% if active_page == 'risk' %}active{% endif %}">
+                    <i data-lucide="shield-alert"></i>
+                    <span>Risk Monitoring</span>
+                </a>
+                <a href="/model-performance" class="nav-item {% if active_page == 'model' %}active{% endif %}">
+                    <i data-lucide="cpu"></i>
+                    <span>Model Performance</span>
+                </a>
+
+                <div class="nav-group-label">System</div>
+                <a href="/settings" class="nav-item {% if active_page == 'settings' %}active{% endif %}">
+                    <i data-lucide="settings"></i>
+                    <span>Settings</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="user-card">
+                    <div class="avatar" data-profile-initials>FA</div>
+                    <div class="user-meta">
+                        <div class="user-name" data-profile-name>Fraud Analyst</div>
+                        <div class="user-role" data-profile-role>Security Operations</div>
+                    </div>
+                    <a href="/settings" class="icon-btn" title="Profile Settings">
+                        <i data-lucide="chevron-right"></i>
+                    </a>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <div class="main-area">
+            <!-- Top Navigation Bar -->
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button class="icon-btn" id="sidebarToggle" aria-label="Toggle sidebar" title="Toggle sidebar">
+                        <i data-lucide="panel-left"></i>
+                    </button>
+                    <div class="page-heading">
+                        <div class="breadcrumb">
+                            <span>FraudShield AI</span>
+                            <i data-lucide="chevron-right"></i>
+                            <span>{{ page_title or "Dashboard" }}</span>
+                        </div>
+                        <h1 class="page-title">{{ page_title or "Dashboard" }}</h1>
+                    </div>
+                </div>
+
+                <div class="topbar-center">
+                    <div class="global-search">
+                        <i data-lucide="search"></i>
+                        <input type="text" id="globalSearchInput" placeholder="Search pages or transactions (press Enter)..." autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="topbar-right">
+                    <div class="date-range-wrap" title="Filter Date Range">
+                        <i data-lucide="calendar"></i>
+                        <select id="topbarDateRange" aria-label="Date range">
+                            <option value="all" {% if date_range == 'all' or not date_range %}selected{% endif %}>All Time</option>
+                            <option value="7d" {% if date_range == '7d' %}selected{% endif %}>Last 7 Days</option>
+                            <option value="30d" {% if date_range == '30d' %}selected{% endif %}>Last 30 Days</option>
+                            <option value="90d" {% if date_range == '90d' %}selected{% endif %}>Last 90 Days</option>
+                        </select>
+                    </div>
+
+                    <button class="icon-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle Light/Dark Mode">
+                        <i data-lucide="moon" class="theme-icon-light"></i>
+                        <i data-lucide="sun" class="theme-icon-dark"></i>
+                    </button>
+
+                    <div class="dropdown-wrap">
+                        <button class="icon-btn notif-btn" id="notifToggle" aria-label="Notifications" title="Recent Alerts">
+                            <i data-lucide="bell"></i>
+                            {% if alert_count > 0 %}
+                            <span class="notif-badge">{{ alert_count }}</span>
+                            {% endif %}
+                        </button>
+                        <div class="dropdown-menu notif-menu" id="notifMenu">
+                            <div class="dropdown-header">
+                                <span>Recent High-Risk Alerts</span>
+                                <a href="/history">View all</a>
+                            </div>
+                            {% if recent_alerts %}
+                                {% for alert in recent_alerts %}
+                                <a href="/history" class="notif-item">
+                                    <div class="notif-dot"></div>
+                                    <div>
+                                        <div class="notif-title">₹{{ "{:,.2f}".format(alert.amount) }} · {{ alert.risk_level }}</div>
+                                        <div class="notif-sub">{{ alert.fraud_probability }}% probability · {{ alert.created_at }}</div>
+                                    </div>
+                                </a>
+                                {% endfor %}
+                            {% else %}
+                                <div class="dropdown-empty">No high-risk alerts yet.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="dropdown-wrap">
+                        <button class="profile-btn" id="profileToggle" aria-label="User menu">
+                            <div class="avatar sm" data-profile-initials>FA</div>
+                            <span class="profile-btn-name" data-profile-name>Fraud Analyst</span>
+                            <i data-lucide="chevron-down"></i>
+                        </button>
+                        <div class="dropdown-menu" id="profileMenu">
+                            <div class="dropdown-header">
+                                <span data-profile-name>Fraud Analyst</span>
+                            </div>
+                            <a href="/detect" class="dropdown-item"><i data-lucide="scan-search"></i> New Analysis</a>
+                            <a href="/settings" class="dropdown-item"><i data-lucide="settings"></i> Settings</a>
+                            <a href="/help" class="dropdown-item"><i data-lucide="help-circle"></i> Help &amp; Support</a>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Page Content -->
+            <main class="content">
+                {% block content %}{% endblock %}
+            </main>
+
+            <!-- Footer -->
+            <footer class="app-footer">
+                <div>
+                    <strong>FraudShield AI</strong> · AI-Powered Financial Fraud Detection Platform
+                </div>
+                <div class="footer-links">
+                    <a href="/model-performance">Model Metrics</a>
+                    <a href="/risk-analysis">Risk Engine</a>
+                    <a href="/help">Documentation</a>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- Confirmation Modal -->
+    <div class="modal-backdrop" id="confirmModal" aria-hidden="true">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="confirmTitle">Confirm Action</h3>
+                <button class="icon-btn" id="confirmClose" aria-label="Close">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+            <p id="confirmMessage" class="modal-body"></p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" id="confirmCancel">Cancel</button>
+                <button class="btn btn-danger" id="confirmOk">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+
+</html>

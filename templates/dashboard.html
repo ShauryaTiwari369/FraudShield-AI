@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Fraud Analytics{% endblock %}
+
+{% block content %}
+<div class="page-toolbar">
+    <div>
+        <h2>Fraud Analytics</h2>
+        <p id="analyticsScopeNote">
+            {% if include_dataset %}Showing reference dataset + {{ live_count }} live analyzed transaction(s){% else %}Showing {{ live_count }} live analyzed transaction(s) in selected window{% endif %}
+        </p>
+    </div>
+    <div class="pill-tabs" id="rangeTabs">
+        <button class="pill-tab {% if date_range == '7d' %}active{% endif %}" data-range="7d">Last 7 Days</button>
+        <button class="pill-tab {% if date_range == '30d' %}active{% endif %}" data-range="30d">Last 30 Days</button>
+        <button class="pill-tab {% if date_range == '90d' %}active{% endif %}" data-range="90d">Last 90 Days</button>
+        <button class="pill-tab {% if date_range == 'all' %}active{% endif %}" data-range="all">All Time</button>
+    </div>
+</div>
+
+<section class="grid-2-1">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Transaction Trend (Total, Fraud &amp; Legitimate)</h3>
+                <p class="card-subtitle">Hourly activity and fraud detection trends</p>
+            </div>
+        </div>
+        <div class="chart-box"><canvas id="activityLineChart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Category Comparison</h3>
+                <p class="card-subtitle">Fraud, legitimate, and risk tier counts</p>
+            </div>
+        </div>
+        <div class="chart-box"><canvas id="riskBarChart"></canvas></div>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title">Transaction Amount Analysis</h3>
+            <p class="card-subtitle">Legitimate vs Fraudulent transactions by amount bracket (₹)</p>
+        </div>
+    </div>
+    <div class="chart-box"><canvas id="amountChart"></canvas></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const initial = {
+        normal_cases: {{ normal_cases }},
+        fraud_cases: {{ fraud_cases }},
+        low_risk: {{ low_risk }},
+        medium_risk: {{ medium_risk }},
+        high_total: {{ high_total }},
+        hourly_labels: {{ hourly_labels | tojson }},
+        hourly_total: {{ hourly_total | tojson }},
+        hourly_fraud: {{ hourly_fraud | tojson }},
+        hourly_legit: {{ hourly_legit | tojson }},
+        bracket_labels: {{ bracket_labels | tojson }},
+        bracket_legit: {{ bracket_legit | tojson }},
+        bracket_fraud: {{ bracket_fraud | tojson }}
+    };
+
+    const charts = {};
+
+    charts.activity = new Chart(document.getElementById("activityLineChart"), {
+        type: "line",
+        data: {
+            labels: initial.hourly_labels,
+            datasets: [
+                { label: "Total Activity", data: initial.hourly_total, borderColor: "#2563eb", backgroundColor: "rgba(37,99,235,0.08)", fill: true, tension: 0.35, pointRadius: 2 },
+                { label: "Legitimate", data: initial.hourly_legit, borderColor: "#16a34a", backgroundColor: "transparent", tension: 0.35, pointRadius: 2 },
+                { label: "Fraudulent", data: initial.hourly_fraud, borderColor: "#dc2626", backgroundColor: "rgba(220,38,38,0.12)", fill: true, tension: 0.35, pointRadius: 2 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true } } }
+    });
+
+    charts.risk = new Chart(document.getElementById("riskBarChart"), {
+        type: "bar",
+        data: {
+            labels: ["Fraudulent", "Legitimate", "High Risk", "Medium Risk", "Low Risk"],
+            datasets: [{ label: "Transactions", data: [initial.fraud_cases, initial.normal_cases, initial.high_total, initial.medium_risk, initial.low_risk], backgroundColor: ["#dc2626", "#16a34a", "#ea580c", "#d97706", "#2563eb"], borderRadius: 6 }]
+        },
+        options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+    });
+
+    charts.amount = new Chart(document.getElementById("amountChart"), {
+        type: "bar",
+        data: {
+            labels: initial.bracket_labels,
+            datasets: [
+                { label: "Legitimate", data: initial.bracket_legit, backgroundColor: "#2563eb", borderRadius: 6 },
+                { label: "Fraudulent", data: initial.bracket_fraud, backgroundColor: "#dc2626", borderRadius: 6 }
+            ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true } } }
+    });
+
+    const updateCharts = (d) => {
+        charts.activity.data.datasets[0].data = d.hourly_total;
+        charts.activity.data.datasets[1].data = d.hourly_legit;
+        charts.activity.data.datasets[2].data = d.hourly_fraud;
+        charts.activity.update();
+
+        charts.risk.data.datasets[0].data = [d.fraud_cases, d.normal_cases, d.high_total, d.medium_risk, d.low_risk];
+        charts.risk.update();
+
+        charts.amount.data.datasets[0].data = d.bracket_legit;
+        charts.amount.data.datasets[1].data = d.bracket_fraud;
+        charts.amount.update();
+
+        document.getElementById("analyticsScopeNote").textContent = d.include_dataset
+            ? `Showing reference dataset + ${d.live_count} live analyzed transaction(s)`
+            : `Showing ${d.live_count} live analyzed transaction(s) in selected window`;
+    };
+
+    const loadRange = async (range) => {
+        document.querySelectorAll("#rangeTabs .pill-tab").forEach((b) => b.classList.toggle("active", b.dataset.range === range));
+        const topbarRange = document.getElementById("topbarDateRange");
+        if (topbarRange) topbarRange.value = range;
+        const res = await fetch(`/api/analytics?range=${range}`);
+        if (res.ok) updateCharts(await res.json());
+    };
+
+    document.querySelectorAll("#rangeTabs .pill-tab").forEach((btn) => {
+        btn.addEventListener("click", () => loadRange(btn.dataset.range));
+    });
+
+    window.addEventListener("fs:range-changed", (e) => {
+        e.preventDefault();
+        loadRange(e.detail);
+    });
+});
+</script>
+{% endblock %}

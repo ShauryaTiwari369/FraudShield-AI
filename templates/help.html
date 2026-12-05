@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Help & Support{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">How Transaction Detection Works</h2>
+                <p class="card-subtitle">Input fields and risk scoring guide</p>
+            </div>
+        </div>
+        <ul style="padding-left:18px; margin:0; display:flex; flex-direction:column; gap:10px; font-size:14px;">
+            <li><strong>Transaction Amount:</strong> Total monetary value of the transaction being evaluated.</li>
+            <li><strong>Customer's Normal Amount:</strong> Typical baseline amount for this customer. Spikes (&gt; 5x normal) increase risk.</li>
+            <li><strong>Transaction Hour (0–23):</strong> 24-hour clock time. Late-night hours (00:00–05:00) carry higher risk.</li>
+            <li><strong>Is This a New Device?:</strong> Indicates whether the transaction originates from a previously unseen device.</li>
+            <li><strong>Recent Transactions:</strong> Whole-number count of recent transactions. Values &ge; 7 indicate high velocity.</li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Risk Level Thresholds</h2>
+                <p class="card-subtitle">How model fraud probability maps to risk tiers</p>
+            </div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px; font-size:14px;">
+            <div><span class="badge badge-low">LOW</span> &nbsp; 0% – 30% fraud probability</div>
+            <div><span class="badge badge-medium">MEDIUM</span> &nbsp; 31% – 60% fraud probability</div>
+            <div><span class="badge badge-high">HIGH</span> &nbsp; 61% – 80% fraud probability</div>
+            <div><span class="badge badge-critical">CRITICAL</span> &nbsp; 81% – 100% fraud probability</div>
+        </div>
+        <div style="margin-top:20px;">
+            <a href="/detect" class="btn btn-primary btn-sm">Try Transaction Detection</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

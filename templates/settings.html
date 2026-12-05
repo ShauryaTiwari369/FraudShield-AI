@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Appearance &amp; Notifications</h2>
+                <p class="card-subtitle">Customize your FraudShield AI workspace</p>
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:16px;">
+            <label class="form-label" for="settingTheme">Theme Preference</label>
+            <select class="form-control" id="settingTheme">
+                <option value="light">Light Mode</option>
+                <option value="dark">Dark Mode</option>
+            </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom:16px;">
+            <label class="form-label" for="settingToasts">Toast Notifications</label>
+            <select class="form-control" id="settingToasts">
+                <option value="true">Enabled</option>
+                <option value="false">Disabled</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="settingSidebar">Sidebar Default State</label>
+            <select class="form-control" id="settingSidebar">
+                <option value="false">Expanded</option>
+                <option value="true">Collapsed</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Profile Settings</h2>
+                <p class="card-subtitle">Displayed in sidebar and top navigation</p>
+            </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:16px;">
+            <label class="form-label" for="settingName">Display Name</label>
+            <input type="text" class="form-control" id="settingName" placeholder="Fraud Analyst">
+        </div>
+
+        <div class="form-group" style="margin-bottom:18px;">
+            <label class="form-label" for="settingRole">Role / Team</label>
+            <input type="text" class="form-control" id="settingRole" placeholder="Security Operations">
+        </div>
+
+        <button type="button" class="btn btn-primary" id="saveSettingsBtn">
+            <i data-lucide="save"></i> Save Preferences
+        </button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Application Information</h2>
+            <p class="card-subtitle">Runtime &amp; ML model details</p>
+        </div>
+    </div>
+    <div class="grid-3" style="margin-bottom:0;">
+        <div><strong>Platform:</strong> FraudShield AI (Flask + scikit-learn)</div>
+        <div><strong>Model:</strong> {{ metrics.model_type }}{% if metrics.n_estimators %} ({{ metrics.n_estimators }} trees){% endif %}</div>
+        <div><strong>Reference Dataset:</strong> {{ "{:,}".format(metrics.total_samples) }} transactions</div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const themeEl = document.getElementById("settingTheme");
+    const toastsEl = document.getElementById("settingToasts");
+    const sidebarEl = document.getElementById("settingSidebar");
+    const nameEl = document.getElementById("settingName");
+    const roleEl = document.getElementById("settingRole");
+
+    themeEl.value = localStorage.getItem("fs_theme") || "light";
+    toastsEl.value = localStorage.getItem("fs_toasts_enabled") || "true";
+    sidebarEl.value = localStorage.getItem("fs_sidebar_collapsed") || "false";
+    nameEl.value = localStorage.getItem("fs_profile_name") || "Fraud Analyst";
+    roleEl.value = localStorage.getItem("fs_profile_role") || "Security Operations";
+
+    document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+        localStorage.setItem("fs_theme", themeEl.value);
+        localStorage.setItem("fs_toasts_enabled", toastsEl.value);
+        localStorage.setItem("fs_sidebar_collapsed", sidebarEl.value);
+        localStorage.setItem("fs_profile_name", nameEl.value.trim() || "Fraud Analyst");
+        localStorage.setItem("fs_profile_role", roleEl.value.trim() || "Security Operations");
+
+        document.documentElement.setAttribute("data-theme", themeEl.value);
+        document.getElementById("appShell")?.classList.toggle("sidebar-collapsed", sidebarEl.value === "true");
+        window.applyProfilePreferences?.();
+        window.showToast("Settings saved successfully.", "success");
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% block title %}Transaction Detection{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+    <!-- Left: Analysis Form -->
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Analyze Transaction</h2>
+                <p class="card-subtitle">Enter transaction signals to evaluate fraud risk in real time</p>
+            </div>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="presetNormal">Normal Sample</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="presetFraud">High-Risk Sample</button>
+            </div>
+        </div>
+
+        {% if error_message %}
+        <div class="result-status fraud" style="margin-bottom:16px;">
+            <i data-lucide="alert-circle"></i>
+            <div>{{ error_message }}</div>
+        </div>
+        {% endif %}
+
+        <form id="detectForm" action="/predict" method="POST" novalidate>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="amount">
+                        Transaction Amount
+                        <span class="tooltip-icon" title="Total monetary value of the current transaction (must be 0 or greater).">
+                            <i data-lucide="info"></i>
+                        </span>
+                    </label>
+                    <div class="input-wrap">
+                        <span class="input-prefix">₹</span>
+                        <input class="form-control has-prefix" type="number" step="0.01" min="0" id="amount" name="amount" placeholder="e.g. 2500.00" required>
+                    </div>
+                    <span class="field-hint" id="amountPreview">Formatted: ₹0.00</span>
+                    <span class="field-error" id="amountError">Enter a valid non-negative amount.</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="normal_amount">
+                        Customer's Normal Amount
+                        <span class="tooltip-icon" title="Customer's typical average transaction value used to detect unusual spikes.">
+                            <i data-lucide="info"></i>
+                        </span>
+                    </label>
+                    <div class="input-wrap">
+                        <span class="input-prefix">₹</span>
+                        <input class="form-control has-prefix" type="number" step="0.01" min="0" id="normal_amount" name="normal_amount" placeholder="e.g. 500.00" required>
+                    </div>
+                    <span class="field-hint" id="normalPreview">Formatted: ₹0.00</span>
+                    <span class="field-error" id="normalError">Enter a valid non-negative normal amount.</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="hour">
+                        Transaction Hour (0–23)
+                        <span class="tooltip-icon" title="Hour of the day in 24-hour format (0 = midnight, 23 = 11 PM). Early hours (0–5) carry higher risk.">
+                            <i data-lucide="info"></i>
+                        </span>
+                    </label>
+                    <input class="form-control" type="number" min="0" max="23" step="1" id="hour" name="hour" placeholder="0 to 23 (e.g. 14)" required>
+                    <span class="field-error" id="hourError">Hour must be an integer between 0 and 23.</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="new_device">
+                        Is This a New Device?
+                        <span class="tooltip-icon" title="Whether the transaction originated from a previously unseen device.">
+                            <i data-lucide="info"></i>
+                        </span>
+                    </label>
+                    <select class="form-control" id="new_device" name="new_device" required>
+                        <option value="No">No (Known Device)</option>
+                        <option value="Yes">Yes (New Device)</option>
+                    </select>
+                </div>
+
+                <div class="form-group full">
+                    <label class="form-label" for="recent_transactions">
+                        Recent Transactions (Velocity)
+                        <span class="tooltip-icon" title="Whole number count of recent transactions by this customer (e.g. 1 to 10+). Values >= 7 indicate high velocity.">
+                            <i data-lucide="info"></i>
+                        </span>
+                    </label>
+                    <input class="form-control" type="number" min="0" step="1" id="recent_transactions" name="recent_transactions" placeholder="Enter a whole number, e.g. 2" required>
+                    <span class="field-hint">Expected format: non-negative integer count of recent transactions (e.g., 1, 5, 8).</span>
+                    <span class="field-error" id="velocityError">Enter a valid non-negative whole number.</span>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:22px;">
+                <button type="submit" class="btn btn-primary" id="analyzeBtn" style="flex:1;">
+                    <i data-lucide="shield-check"></i>
+                    <span>Analyze Transaction</span>
+                </button>
+                <button type="reset" class="btn btn-secondary" id="resetBtn">Clear</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Right: Live Result Panel -->
+    <div class="card" id="resultPanel">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Detection Result</h2>
+                <p class="card-subtitle">Real-time ML prediction &amp; behavioral signals</p>
+            </div>
+        </div>
+
+        <div id="resultPlaceholder" class="empty-state">
+            <i data-lucide="shield"></i>
+            <h3>Ready to Analyze</h3>
+            <p>Fill out the transaction form on the left and click <strong>Analyze Transaction</strong> to view the model's prediction, risk level, and key indicators.</p>
+        </div>
+
+        <div id="resultContent" style="display:none;"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("detectForm");
+    const amountEl = document.getElementById("amount");
+    const normalEl = document.getElementById("normal_amount");
+    const hourEl = document.getElementById("hour");
+    const deviceEl = document.getElementById("new_device");
+    const velocityEl = document.getElementById("recent_transactions");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const resultPlaceholder = document.getElementById("resultPlaceholder");
+    const resultContent = document.getElementById("resultContent");
+
+    const fmtCurrency = (val) => {
+        const num = Number(val);
+        if (Number.isNaN(num) || val === "") return "₹0.00";
+        return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    };
+
+    amountEl.addEventListener("input", () => {
+        document.getElementById("amountPreview").textContent = "Formatted: " + fmtCurrency(amountEl.value);
+    });
+    normalEl.addEventListener("input", () => {
+        document.getElementById("normalPreview").textContent = "Formatted: " + fmtCurrency(normalEl.value);
+    });
+
+    document.getElementById("presetNormal").addEventListener("click", () => {
+        amountEl.value = 420;
+        normalEl.value = 400;
+        hourEl.value = 14;
+        deviceEl.value = "No";
+        velocityEl.value = 1;
+        amountEl.dispatchEvent(new Event("input"));
+        normalEl.dispatchEvent(new Event("input"));
+    });
+
+    document.getElementById("presetFraud").addEventListener("click", () => {
+        amountEl.value = 48000;
+        normalEl.value = 1200;
+        hourEl.value = 2;
+        deviceEl.value = "Yes";
+        velocityEl.value = 9;
+        amountEl.dispatchEvent(new Event("input"));
+        normalEl.dispatchEvent(new Event("input"));
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+        document.getElementById("amountPreview").textContent = "Formatted: ₹0.00";
+        document.getElementById("normalPreview").textContent = "Formatted: ₹0.00";
+        document.querySelectorAll(".field-error").forEach((el) => (el.style.display = "none"));
+    });
+
+    const validate = () => {
+        let valid = true;
+        const setErr = (id, bad) => {
+            document.getElementById(id).style.display = bad ? "block" : "none";
+            if (bad) valid = false;
+        };
+
+        const a = parseFloat(amountEl.value);
+        const n = parseFloat(normalEl.value);
+        const h = Number(hourEl.value);
+        const v = Number(velocityEl.value);
+
+        setErr("amountError", amountEl.value === "" || Number.isNaN(a) || a < 0);
+        setErr("normalError", normalEl.value === "" || Number.isNaN(n) || n < 0);
+        setErr("hourError", hourEl.value === "" || !Number.isInteger(h) || h < 0 || h > 23);
+        setErr("velocityError", velocityEl.value === "" || !Number.isInteger(v) || v < 0);
+        return valid;
+    };
+
+    const renderResult = (r) => {
+        const iconMap = {
+            legitimate: "shield-check",
+            suspicious: "alert-triangle",
+            fraud: "shield-alert"
+        };
+        const iconName = iconMap[r.status_tone] || "shield";
+        const reasonsHtml = r.reasons
+            .map((reason) => `<div class="reason-item"><i data-lucide="alert-circle" style="width:16px;height:16px;flex-shrink:0;"></i><span>${reason}</span></div>`)
+            .join("");
+
+        resultPlaceholder.style.display = "none";
+        resultContent.style.display = "block";
+        resultContent.innerHTML = `
+            <div class="result-status ${r.status_tone}">
+                <i data-lucide="${iconName}" style="width:28px;height:28px;flex-shrink:0;"></i>
+                <div>
+                    <div class="result-status-title">${r.status_label}</div>
+                    <div style="font-size:12px;opacity:0.85;">Transaction #${r.id} · ${r.created_at}</div>
+                </div>
+            </div>
+
+            <div class="result-metrics">
+                <div class="metric-tile">
+                    <div class="metric-tile-label">Risk Level</div>
+                    <div class="metric-tile-val"><span class="badge badge-${r.risk_level.toLowerCase()}">${r.risk_level}</span></div>
+                </div>
+                <div class="metric-tile">
+                    <div class="metric-tile-label">Fraud Probability</div>
+                    <div class="metric-tile-val">${r.fraud_probability}%</div>
+                </div>
+                <div class="metric-tile">
+                    <div class="metric-tile-label">Device</div>
+                    <div class="metric-tile-val" style="font-size:15px;">${r.new_device === 1 ? "New Device" : "Known"}</div>
+                </div>
+            </div>
+
+            <div style="margin-bottom:14px; font-size:13px; color:var(--text-muted);">
+                Amount: <strong>${fmtCurrency(r.amount)}</strong> · Normal: <strong>${fmtCurrency(r.normal_amount)}</strong> · Hour: <strong>${String(r.hour).padStart(2, "0")}:00</strong> · Velocity: <strong>${r.velocity}</strong>
+            </div>
+
+            <h4 style="margin:0 0 10px;font-size:14px;">Key Risk Indicators</h4>
+            <div class="reason-list">${reasonsHtml}</div>
+
+            <div style="display:flex; gap:10px; margin-top:18px;">
+                <button type="button" class="btn btn-primary" id="analyzeAnotherBtn" style="flex:1;">
+                    <i data-lucide="refresh-cw"></i> Analyze Another Transaction
+                </button>
+                <a href="/history" class="btn btn-secondary">View History</a>
+            </div>
+        `;
+
+        if (window.lucide) window.lucide.createIcons();
+        document.getElementById("analyzeAnotherBtn").addEventListener("click", () => {
+            form.reset();
+            document.getElementById("amountPreview").textContent = "Formatted: ₹0.00";
+            document.getElementById("normalPreview").textContent = "Formatted: ₹0.00";
+            resultContent.style.display = "none";
+            resultPlaceholder.style.display = "block";
+        });
+    };
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!validate()) {
+            window.showToast("Please fix the highlighted form fields.", "error");
+            return;
+        }
+
+        analyzeBtn.disabled = true;
+        analyzeBtn.innerHTML = `<span class="spinner"></span><span>Analyzing...</span>`;
+
+        try {
+            const resp = await fetch("/api/predict", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    amount: amountEl.value,
+                    normal_amount: normalEl.value,
+                    hour: hourEl.value,
+                    new_device: deviceEl.value,
+                    recent_transactions: velocityEl.value
+                })
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.ok) {
+                throw new Error(data.error || "Prediction failed");
+            }
+            renderResult(data.result);
+            window.showToast("Transaction analysis completed.", "success");
+        } catch (err) {
+            window.showToast(err.message || "Error running prediction.", "error");
+        } finally {
+            analyzeBtn.disabled = false;
+            analyzeBtn.innerHTML = `<i data-lucide="shield-check"></i><span>Analyze Transaction</span>`;
+            if (window.lucide) window.lucide.createIcons();
+        }
+    });
+});
+</script>
+{% endblock %}

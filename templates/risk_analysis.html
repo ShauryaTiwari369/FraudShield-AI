@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Risk Monitoring{% endblock %}
+
+{% block content %}
+<section class="grid-3">
+    <div class="card card-hover">
+        <div class="kpi-top">
+            <span class="kpi-label">High &amp; Critical Risk</span>
+            <div class="kpi-icon red"><i data-lucide="shield-alert"></i></div>
+        </div>
+        <div class="kpi-value" style="margin:8px 0;">{{ "{:,}".format(stats.high_total) }}</div>
+        <div class="kpi-foot"><span>Probability &gt; 60%</span><span class="badge badge-critical">Immediate Review</span></div>
+    </div>
+
+    <div class="card card-hover">
+        <div class="kpi-top">
+            <span class="kpi-label">Medium Risk</span>
+            <div class="kpi-icon orange"><i data-lucide="alert-triangle"></i></div>
+        </div>
+        <div class="kpi-value" style="margin:8px 0;">{{ "{:,}".format(stats.medium_risk) }}</div>
+        <div class="kpi-foot"><span>Probability 31% – 60%</span><span class="badge badge-medium">Suspicious</span></div>
+    </div>
+
+    <div class="card card-hover">
+        <div class="kpi-top">
+            <span class="kpi-label">Low Risk</span>
+            <div class="kpi-icon green"><i data-lucide="shield-check"></i></div>
+        </div>
+        <div class="kpi-value" style="margin:8px 0;">{{ "{:,}".format(stats.low_risk) }}</div>
+        <div class="kpi-foot"><span>Probability &le; 30%</span><span class="badge badge-low">Legitimate</span></div>
+    </div>
+</section>
+
+<section class="grid-2">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Risk Distribution</h3>
+                <p class="card-subtitle">Transactions segmented by model risk tier</p>
+            </div>
+        </div>
+        <div class="chart-box"><canvas id="riskAnalysisChart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3 class="card-title">Suspicious Transaction Indicators</h3>
+                <p class="card-subtitle">Feature importances from trained Random Forest model</p>
+            </div>
+        </div>
+        {% for feat in feature_importances %}
+        <div class="bar-row">
+            <div class="bar-label-row">
+                <span>{{ feat.label }}</span>
+                <span>{{ feat.importance }}%</span>
+            </div>
+            <div class="bar-track">
+                <div class="bar-fill" style="width:{{ feat.importance }}%;"></div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="card" style="margin-bottom:24px;">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title">Risk Tier Transaction Lists</h3>
+            <p class="card-subtitle">Inspect live analyzed transactions by risk level</p>
+        </div>
+        <div class="pill-tabs" id="riskListTabs">
+            <button class="pill-tab active" data-tier="high">High Risk ({{ high_risk_live|length }})</button>
+            <button class="pill-tab" data-tier="medium">Medium Risk ({{ medium_risk_live|length }})</button>
+            <button class="pill-tab" data-tier="low">Low Risk ({{ low_risk_live|length }})</button>
+        </div>
+    </div>
+
+    {% for tier_key, tier_list in [('high', high_risk_live), ('medium', medium_risk_live), ('low', low_risk_live)] %}
+    <div class="risk-tier-pane" data-tier-pane="{{ tier_key }}" {% if tier_key != 'high' %}style="display:none;"{% endif %}>
+        {% if tier_list %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Amount</th>
+                        <th>Normal Amount</th>
+                        <th>Hour</th>
+                        <th>New Device</th>
+                        <th>Risk Level</th>
+                        <th>Probability</th>
+                        <th>Timestamp</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in tier_list %}
+                    <tr>
+                        <td>#{{ tx.id }}</td>
+                        <td><strong>₹{{ "{:,.2f}".format(tx.amount) }}</strong></td>
+                        <td>₹{{ "{:,.2f}".format(tx.normal_amount) }}</td>
+                        <td>{{ "%02d:00"|format(tx.hour) }}</td>
+                        <td>{{ "Yes" if tx.new_device == 1 else "No" }}</td>
+                        <td><span class="badge badge-{{ tx.risk_level|lower }}">{{ tx.risk_level }}</span></td>
+                        <td>{{ tx.fraud_probability }}%</td>
+                        <td>{{ tx.created_at }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state" style="padding:28px;">
+            <i data-lucide="shield"></i>
+            <h3>No live {{ tier_key }}-risk transactions yet</h3>
+            <p>Analyze transactions on the Detection page to populate this list.</p>
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</section>
+
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h3 class="card-title">Recent Fraud Detection Activity</h3>
+            <p class="card-subtitle">Latest live predictions</p>
+        </div>
+        <a href="/detect" class="btn btn-primary btn-sm">Analyze Transaction</a>
+    </div>
+    {% if recent_activity %}
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Risk</th>
+                    <th>Timestamp</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for tx in recent_activity %}
+                <tr>
+                    <td>#{{ tx.id }}</td>
+                    <td><strong>₹{{ "{:,.2f}".format(tx.amount) }}</strong></td>
+                    <td><span class="badge badge-{{ tx.status_tone }}">{{ tx.status_label }}</span></td>
+                    <td><span class="badge badge-{{ tx.risk_level|lower }}">{{ tx.risk_level }} ({{ tx.fraud_probability }}%)</span></td>
+                    <td>{{ tx.created_at }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:24px;">
+        <p>No recent activity recorded yet.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    new Chart(document.getElementById("riskAnalysisChart"), {
+        type: "bar",
+        data: {
+            labels: ["Low", "Medium", "High", "Critical"],
+            datasets: [{
+                label: "Transactions",
+                data: [{{ stats.low_risk }}, {{ stats.medium_risk }}, {{ stats.high_risk }}, {{ stats.critical_risk }}],
+                backgroundColor: ["#16a34a", "#d97706", "#ea580c", "#dc2626"],
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true } }
+        }
+    });
+
+    document.querySelectorAll("#riskListTabs .pill-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const tier = btn.dataset.tier;
+            document.querySelectorAll("#riskListTabs .pill-tab").forEach((b) => b.classList.toggle("active", b === btn));
+            document.querySelectorAll(".risk-tier-pane").forEach((pane) => {
+                pane.style.display = pane.dataset.tierPane === tier ? "block" : "none";
+            });
+        });
+    });
+});
+</script>
+{% endblock %}
