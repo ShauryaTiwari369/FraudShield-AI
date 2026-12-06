@@ -26,7 +26,7 @@ app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "fraud_model.pkl")
 DATA_PATH = os.path.join(BASE_DIR, "data", "transactions.csv")
-DB_PATH = os.path.join(BASE_DIR, "fraudshield.db")
+DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE_DIR, "fraudshield.db"))
 
 model = joblib.load(MODEL_PATH)
 _DATASET_CACHE = None
@@ -556,8 +556,9 @@ def open_browser_when_ready(host="127.0.0.1", port=5000):
 
 
 if __name__ == "__main__":
-    if is_port_open("127.0.0.1", 5000):
-        webbrowser.open("http://127.0.0.1:5000")
+    port = int(os.environ.get("PORT", 5000))
+    if is_port_open("127.0.0.1", port):
+        webbrowser.open(f"http://127.0.0.1:{port}")
     else:
-        threading.Thread(target=open_browser_when_ready, daemon=True).start()
-        app.run(debug=True, use_reloader=False)
+        threading.Thread(target=open_browser_when_ready, args=("127.0.0.1", port), daemon=True).start()
+        app.run(host="0.0.0.0", port=port, debug=True, use_reloader=False)
